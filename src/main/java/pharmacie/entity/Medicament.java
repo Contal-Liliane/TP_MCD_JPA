@@ -43,7 +43,7 @@ public class Medicament {
 
 	/**
 	 * Niveau de reapprovisionnement
-	 * Si le stock devient inférieur ou égal à ce niveau, 
+	 * Si le stock devient inférieur ou égal à ce niveau,
 	 * on doit approvisionner de nouvelles unités de ce médicament auprès d'un fournisseur
 	 */
 	@ToString.Exclude
@@ -62,7 +62,7 @@ public class Medicament {
 	@ManyToOne(optional = false)
 	@NonNull
 	@ToString.Exclude
-
+    @JoinColumn(name = "categorie_code", nullable = false)
 	private Categorie categorie ;
 
 }

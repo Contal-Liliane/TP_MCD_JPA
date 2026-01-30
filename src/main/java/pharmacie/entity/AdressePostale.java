@@ -6,7 +6,7 @@ import lombok.*;
 
 @Entity
 @Getter @Setter @NoArgsConstructor @ToString
-public class AdressePostal {
+public class AdressePostale {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

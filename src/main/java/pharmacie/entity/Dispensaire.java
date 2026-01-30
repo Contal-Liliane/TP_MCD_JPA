@@ -25,7 +25,7 @@ public class Dispensaire {
     @OneToOne(optional = false, cascade = CascadeType.ALL)
     @JoinColumn(name = "adresse_id", nullable = false, unique = true)
     @NonNull
-    private AdressePostal adresse;
+    private AdressePostale adresse;
 
     /**
      * Région du dispensaire
@@ -37,7 +37,7 @@ public class Dispensaire {
     /**
      * Commandes passées par le dispensaire
      */
-    @OneToMany(mappedBy = "dispensaire", cascade = CascadeType.ALL)
-    @ToString.Exclude
+    @OneToMany(mappedBy = "dispensaire", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Commande> commandes;
+
 }

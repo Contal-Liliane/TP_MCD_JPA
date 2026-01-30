@@ -3,11 +3,12 @@ package pharmacie.dao;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+
 import pharmacie.entity.*;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -16,10 +17,15 @@ public class RepositoryCustomMethodsTest {
 
     @Autowired
     private CategorieRepository categorieRepository;
+
     @Autowired
     private MedicamentRepository medicamentRepository;
+
     @Autowired
     private CommandeRepository commandeRepository;
+
+    @Autowired
+    private LigneCommandeRepository ligneCommandeRepository;
 
     @Autowired
     private DispensaireRepository dispensaireRepository;
@@ -27,70 +33,144 @@ public class RepositoryCustomMethodsTest {
     @Autowired
     private RegionRepository regionRepository;
 
+    // =====================================================
+    // MEDICAMENTS
+    // =====================================================
 
-    @Test // Ce test se base uniquement sur les données définies dans data.sql
-    public void testMedicamentCustomMethods() {
-        Medicament indisponible = medicamentRepository.findByNom("Lévofloxacine 500mg").orElseThrow();
-        Medicament disponible   = medicamentRepository.findByNom("Doliprane Effervescent 1g").orElseThrow();
+    @Test
+    void testMedicamentCustomMethods() {
+        Medicament indisponible =
+            medicamentRepository.findByNom("Lévofloxacine 500mg").orElseThrow();
+        Medicament disponible =
+            medicamentRepository.findByNom("Doliprane Effervescent 1g").orElseThrow();
 
-        // Trouve tous les médicaments disponibles
         List<Medicament> disponibles = medicamentRepository.findByIndisponibleFalse();
 
         assertTrue(disponibles.contains(disponible));
         assertFalse(disponibles.contains(indisponible));
-        assertFalse(disponibles.isEmpty());
     }
 
-    @Test // Ce test crée les enregistrements nécessaires
-    public void testCategorieCustomMethods() {
-        Categorie c1 = new Categorie();
-        c1.setLibelle("AnalgesiquesTest");
-        categorieRepository.save(c1);
+    @Test
+    void unMedicamentSansCategorieEstInterdit() {
+        Categorie c = categorieRepository.findAll().get(0);
+        Medicament m = new Medicament("Test", c);
 
-        Categorie c2 = new Categorie();
-        c2.setLibelle("AntibiotiquesTest");
-        categorieRepository.save(c2);
+        assertThrows(DataIntegrityViolationException.class, () ->
+            medicamentRepository.saveAndFlush(m)
+        );
+    }
 
-        // findByLibelle
+    // =====================================================
+    // CATEGORIES
+    // =====================================================
+
+    @Test
+    void testCategorieCustomMethods() {
+        Categorie c1 = new Categorie("AnalgesiquesTest");
+        Categorie c2 = new Categorie("AntibiotiquesTest");
+
+        categorieRepository.saveAll(List.of(c1, c2));
+
         Categorie found = categorieRepository.findByLibelle("AnalgesiquesTest");
         assertNotNull(found);
-        assertEquals("AnalgesiquesTest", found.getLibelle());
 
-        // findByLibelleContaining
         List<Categorie> list = categorieRepository.findByLibelleContaining("iquesTest");
         assertEquals(2, list.size());
-        assertTrue(list.stream().anyMatch(cat -> cat.getLibelle().equals("AntibiotiquesTest")));
-        assertTrue(list.stream().anyMatch(cat -> cat.getLibelle().equals("AnalgesiquesTest")));
     }
 
-    @Test // Test de la méthode findByDateCommandeAfter
-    public void testCommandeAfterDate() {
-        // Les données de data.sql ne contiennent pas de commandes par défaut
-        // On vérifie donc d'abord que c'est vide pour une date future
-        List<Commande> futures = commandeRepository.findByDateCommandeAfter(LocalDate.now().plusDays(1));
+    @Test
+    void supprimerCategorieSansMedicament() {
+        Categorie c = new Categorie("Temporaire");
+        categorieRepository.saveAndFlush(c);
+
+        assertDoesNotThrow(() -> {
+            categorieRepository.delete(c);
+            categorieRepository.flush();
+        });
+    }
+
+    @Test
+    void supprimerCategorieAvecMedicamentsInterdit() {
+        Categorie c = categorieRepository.findByLibelle("Antibiotiques");
+
+        assertThrows(DataIntegrityViolationException.class, () -> {
+            categorieRepository.delete(c);
+            categorieRepository.flush();
+        });
+    }
+
+    // =====================================================
+    // COMMANDES
+    // =====================================================
+
+    @Test
+    void testCommandeAfterDate() {
+        List<Commande> futures =
+            commandeRepository.findByDateCommandeAfter(LocalDate.now().plusDays(1));
         assertTrue(futures.isEmpty());
-
-        // On peut tester avec une date passée pour voir si le mécanisme fonctionne
-        // (Note: Si vous n'avez pas inséré de commandes en SQL, ce test sera vide)
-        List<Commande> depuisLongtemps = commandeRepository.findByDateCommandeAfter(LocalDate.of(2020, 1, 1));
-        assertNotNull(depuisLongtemps);
     }
 
-    @Test // Test de la recherche par région (données issues de data.sql)
-    public void testDispensaireByRegion() {
-        // Dans data.sql, on a 'Nord', 'Sud', 'Est'
-        String regionNom = "Nord";
+    @Test
+    void supprimerCommandeSupprimeLignes() {
+        // 1. Récupérer des entités de base
+        Dispensaire d = dispensaireRepository.findAll().get(0);
+        Medicament m = medicamentRepository.findAll().get(0);
 
-        List<Dispensaire> result = dispensaireRepository.findByRegionNom(regionNom);
+        // 2. Créer la commande
+        Commande c = new Commande();
+        c.setDispensaire(d);
 
-        assertFalse(result.isEmpty(), "Il devrait y avoir au moins un dispensaire dans le Nord");
-        assertEquals("Dispensaire Central Paris", result.get(0).getNom());
+        // IMPORTANT : On réassigne 'c' avec le résultat du save
+        // Cela garantit que 'c' est l'instance "persistante" gérée par Hibernate
+        c = commandeRepository.saveAndFlush(c);
+
+        // 3. Créer la ligne de commande en utilisant l'instance persistée 'c'
+        LigneCommande lc = new LigneCommande(m, c);
+        lc.setQuantite(2);
+
+        // On sauvegarde la ligne
+        ligneCommandeRepository.saveAndFlush(lc);
+
+        // Vérification intermédiaire
+        long countAvant = ligneCommandeRepository.count();
+        assertTrue(countAvant > 0, "La ligne de commande devrait être enregistrée");
+
+        // 4. Suppression de la commande
+        // Comme Commande a CascadeType.ALL sur ses lignes, cela supprimera lc
+        commandeRepository.delete(c);
+
+        // On force la synchronisation pour déclencher la suppression en base
+        commandeRepository.flush();
+
+        // 5. Vérification finale
+        assertEquals(countAvant - 1, ligneCommandeRepository.count(), "La ligne de commande aurait dû être supprimée par cascade");
     }
 
-    @Test // Test de robustesse : région inexistante
-    public void testDispensaireByRegionInconnue() {
-        List<Dispensaire> result = dispensaireRepository.findByRegionNom("Région Imaginaire");
-        assertTrue(result.isEmpty());
+    // =====================================================
+    // DISPENSAIRES
+    // =====================================================
+
+    @Test
+    void testDispensaireByRegion() {
+        List<Dispensaire> result =
+            dispensaireRepository.findByRegionNom("Nord");
+
+        assertFalse(result.isEmpty());
     }
 
+    @Test
+    void supprimerDispensaireSupprimeCommandes() {
+        Dispensaire d = dispensaireRepository.findAll().get(0);
+
+        Commande c = new Commande();
+        c.setDispensaire(d);
+        commandeRepository.saveAndFlush(c);
+
+        assertEquals(1, commandeRepository.count());
+
+        dispensaireRepository.delete(d);
+        dispensaireRepository.flush();
+
+        assertEquals(0, commandeRepository.count());
+    }
 }

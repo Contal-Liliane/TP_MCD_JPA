@@ -69,7 +69,7 @@ INSERT INTO REGION (ID, NOM) VALUES
 -- =========================================================
 -- ADRESSES POSTALES
 -- =========================================================
-INSERT INTO ADRESSE_POSTAL (ID, RUE, CODE_POSTAL, VILLE, PAYS) VALUES
+INSERT INTO ADRESSE_POSTALE (ID, RUE, CODE_POSTAL, VILLE, PAYS) VALUES
 (DEFAULT, '12 rue de la Santé', '75013', 'Paris', 'France'),
 (DEFAULT, '45 avenue Pasteur', '69007', 'Lyon', 'France'),
 (DEFAULT, '8 boulevard Victor', '13005', 'Marseille', 'France');

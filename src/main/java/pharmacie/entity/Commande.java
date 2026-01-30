@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
@@ -16,13 +17,14 @@ public class Commande {
     private Integer id;
 
     private LocalDate dateCommande = LocalDate.now();
+    private LocalDate dateEnvoi;
 
     private boolean expediee = false;
 
     @ManyToOne(optional = false)
     private Dispensaire dispensaire;
 
-    @OneToMany(mappedBy = "commande", cascade = CascadeType.ALL)
-    @ToString.Exclude
-    private List<LigneCommande> lignes;
+    @OneToMany(mappedBy = "commande", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<LigneCommande> lignes= new ArrayList<>();
+
 }
